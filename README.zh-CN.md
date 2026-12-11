@@ -78,32 +78,10 @@ pnpm dev
 ```bash
 git clone https://github.com/hxx0611/Domain-Monitor.git
 cd Domain-Monitor
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
-Wrangler（Cloudflare 官方 CLI）和 OpenNext Cloudflare 适配器**不是项目的正式依赖**，要单独装成开发依赖：
-
-```bash
-pnpm add -D wrangler @opennextjs/cloudflare
-```
-
-> ⚠️ **pnpm 10.14+（推荐 11）需要放行 workerd 的构建脚本**：wrangler 依赖 `workerd`，pnpm 出于安全默认拦截依赖的 postinstall 脚本，安装时可能提示 `ERR_PNPM_IGNORED_BUILDS: Ignored build scripts: workerd`。不放行的话，后面的 OpenNext build 会失败。若你的 pnpm 低于 10.14，请先用 `corepack use pnpm@11`（或 `npm i -g pnpm@11`）升级，否则 `allowBuilds`/`approve-builds` 不可用。
->
-> **推荐方法（最简单，不会改坏文件）：运行**
->
-> ```bash
-> pnpm approve-builds
-> ```
->
-> 在交互提示里选 `workerd` 并放行，然后重跑 `pnpm install`。👍
->
-> **备选方法（手动编辑 `pnpm-workspace.yaml`）**：
->
-> 1. 打开 `pnpm-workspace.yaml`，看看 pnpm 是不是已经插入过占位行（比如 `workerd: set this to true or false`）；
-> 2. **已经有 `workerd` 条目：直接把值改成 `workerd: true`，绝对不要再加第二行**；
-> 3. **没有 `workerd` 条目：在 `allowBuilds:` 下追加一行 `workerd: true`**（注意缩进和已有条目一致）。
->
-> ⚠️ **不要**在同一个 YAML 文件里重复添加 `allowBuilds:` 或 `workerd:`——重复 key 会让 `pnpm install` 报 `duplicated mapping key`。改完再跑一次 `pnpm install`，确认警告消失。
+使用 `package.json` 中指定的 pnpm 版本。Wrangler 和 OpenNext 已锁定为开发依赖，工作区也已允许 `workerd` 的安装脚本，不要另装未锁定版本来覆盖。
 
 快速验证一下：
 
@@ -208,22 +186,21 @@ Remove-Item -Recurse -Force .next,.open-next
 ### 7. 构建 OpenNext（Cloudflare）产物 🏗️
 
 ```bash
-OPENNEXT_CLOUDFLARE=1 SKIP_WRANGLER_CONFIG_CHECK=yes pnpm exec opennextjs-cloudflare build
+OPENNEXT_CLOUDFLARE=1 pnpm exec opennextjs-cloudflare build --config wrangler.prod.jsonc
 ```
 
 Windows PowerShell（同样的构建命令，环境变量用 `$env:` 设置）：
 
 ```powershell
 $env:OPENNEXT_CLOUDFLARE="1"
-$env:SKIP_WRANGLER_CONFIG_CHECK="yes"
-pnpm exec opennextjs-cloudflare build
-Remove-Item Env:OPENNEXT_CLOUDFLARE,Env:SKIP_WRANGLER_CONFIG_CHECK
+pnpm exec opennextjs-cloudflare build --config wrangler.prod.jsonc
+Remove-Item Env:OPENNEXT_CLOUDFLARE
 ```
 
 这都在干嘛：
 
 - **`OPENNEXT_CLOUDFLARE=1` 不是可选项** 🚫：它让 Next.js 用 `tsconfig.cf.json` 的 stub 别名（把 `@/db` 指向 Cloudflare stub），并让 webpack 把 `@/db` / `@/db/node-singleton` 重定向到 stub——这样 **better-sqlite3 等 Node/SQLite 依赖绝不会进入 Cloudflare Worker bundle**。不设它，构建会混进 Node/SQLite 运行时代码，部署后 Worker 直接报错。
-- `SKIP_WRANGLER_CONFIG_CHECK=yes`：仓库根目录只有 `wrangler.prod.jsonc`（OpenNext 默认只认根目录的 `wrangler.jsonc`/`wrangler.toml`），所以跳过它自己的配置存在性检查。**这不影响 `wrangler deploy`**（deploy 会显式用 `--config wrangler.prod.jsonc`）。
+- `--config wrangler.prod.jsonc` 让 OpenNext 使用与部署相同的 Wrangler 配置。保留 OpenNext 的配置检查和版本检查。
 - 成功标志：`.open-next/worker.js` 和 `.open-next/assets/`（含 `BUILD_ID`）存在。✅
 
 > 为什么必须先清缓存：如果你之前跑过不带 `OPENNEXT_CLOUDFLARE=1` 的普通 `pnpm build`，`.next` 缓存里可能残留 Node/SQLite 路径的构建结果，直接复用会污染 Cloudflare 产物。**先把 `.next .open-next` 删掉再构建**，便宜又靠谱的保险。

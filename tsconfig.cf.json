@@ -13,5 +13,12 @@
       "server-only": ["./src/db/server-only-stub.ts"]
     }
   },
-  "exclude": ["node_modules", "prototype", "src/db/node-singleton.ts", "custom-worker.ts"]
+  "exclude": [
+    "node_modules",
+    "prototype",
+    ".open-next",
+    "src/db/node-singleton.ts",
+    "custom-worker.ts",
+    "custom-worker.test.ts"
+  ]
 }
