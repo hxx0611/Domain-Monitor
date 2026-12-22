@@ -78,32 +78,10 @@ Make sure you've got these ready:
 ```bash
 git clone https://github.com/hxx0611/Domain-Monitor.git
 cd Domain-Monitor
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
-Wrangler (Cloudflare's official CLI) and the OpenNext Cloudflare adapter are **not** formal project dependencies, so grab them as dev dependencies:
-
-```bash
-pnpm add -D wrangler @opennextjs/cloudflare
-```
-
-> ⚠️ **pnpm 10.14+ (recommend 11) requires approving workerd's build script**: wrangler depends on `workerd`, and pnpm blocks dependency postinstall scripts by default, so you may see `ERR_PNPM_IGNORED_BUILDS: Ignored build scripts: workerd`. If you don't approve it, the OpenNext build below will fail. If your pnpm is older than 10.14, upgrade first with `corepack use pnpm@11` (or `npm i -g pnpm@11`) — otherwise `allowBuilds`/`approve-builds` are not available.
->
-> **Recommended (simplest, won't break the file): run**
->
-> ```bash
-> pnpm approve-builds
-> ```
->
-> Select `workerd` when prompted, then re-run `pnpm install`. 👍
->
-> **Alternative (manual edit of `pnpm-workspace.yaml`)**:
->
-> 1. Open `pnpm-workspace.yaml` and check whether pnpm already inserted a placeholder line (e.g. `workerd: set this to true or false`);
-> 2. **If a `workerd` entry already exists: change its value to `workerd: true` — never add a second line**;
-> 3. **If no `workerd` entry exists: append one line `workerd: true` under `allowBuilds:`** (match the existing indentation).
->
-> ⚠️ **Do not** add `allowBuilds:` or `workerd:` twice in the same YAML file — duplicate keys make `pnpm install` fail with `duplicated mapping key`. Re-run `pnpm install` after editing and confirm the warning is gone.
+Use the pnpm version in `package.json`. Wrangler and OpenNext are pinned dev dependencies; the workspace already allows the `workerd` postinstall. Do not install floating CLI versions over the lockfile.
 
 Quick sanity check:
 
@@ -208,22 +186,21 @@ Remove-Item -Recurse -Force .next,.open-next
 ### 7. Build OpenNext (Cloudflare) artifacts 🏗️
 
 ```bash
-OPENNEXT_CLOUDFLARE=1 SKIP_WRANGLER_CONFIG_CHECK=yes pnpm exec opennextjs-cloudflare build
+OPENNEXT_CLOUDFLARE=1 pnpm exec opennextjs-cloudflare build --config wrangler.prod.jsonc
 ```
 
 Windows PowerShell (same build command, environment variables set via `$env:`):
 
 ```powershell
 $env:OPENNEXT_CLOUDFLARE="1"
-$env:SKIP_WRANGLER_CONFIG_CHECK="yes"
-pnpm exec opennextjs-cloudflare build
-Remove-Item Env:OPENNEXT_CLOUDFLARE,Env:SKIP_WRANGLER_CONFIG_CHECK
+pnpm exec opennextjs-cloudflare build --config wrangler.prod.jsonc
+Remove-Item Env:OPENNEXT_CLOUDFLARE
 ```
 
 What's actually happening here:
 
 - **`OPENNEXT_CLOUDFLARE=1` is not optional** 🚫: it makes Next.js use `tsconfig.cf.json`'s stub aliases (redirecting `@/db` to the Cloudflare stub) and makes webpack redirect `@/db` / `@/db/node-singleton` to the stub, so **better-sqlite3 and other Node/SQLite dependencies never enter the Cloudflare Worker bundle**. Without it, the build mixes in Node/SQLite runtime code and the deployed Worker fails at runtime.
-- `SKIP_WRANGLER_CONFIG_CHECK=yes`: the repo root only has `wrangler.prod.jsonc` (OpenNext only looks for `wrangler.jsonc`/`wrangler.toml` at the root by default), so we skip OpenNext's own config-existence check. **This does not affect `wrangler deploy`** (deploy explicitly uses `--config wrangler.prod.jsonc`).
+- `--config wrangler.prod.jsonc` tells OpenNext to use the same Wrangler configuration as deploy. Keep OpenNext's configuration and version checks enabled.
 - Success looks like: `.open-next/worker.js` and `.open-next/assets/` (with `BUILD_ID`) exist. ✅
 
 > Why clean the cache first: if you previously ran a plain `pnpm build` without `OPENNEXT_CLOUDFLARE=1`, the `.next` cache may contain Node/SQLite-path build results, and reusing it pollutes the Cloudflare artifacts. **Deleting `.next .open-next` before building is a cheap, reliable safeguard.**
